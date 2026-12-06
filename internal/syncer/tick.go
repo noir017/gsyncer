@@ -245,7 +245,7 @@ func runClaimed(ctx context.Context, c *claim, d config.Defaults, deps Deps, sto
 		}
 	}
 
-	st = schedule.AfterRun(st, spec, deps.Now(), res.OK, errString(res.Err))
+	st = schedule.AfterRun(st, spec, deps.Now(), res.OK, errString(res.Err), warningText(res.Warning))
 	tr.Event = TickRan
 	tr.NextRun = st.NextRun
 	if err := store.Save(s.Name, st); err != nil {
@@ -322,6 +322,13 @@ func errString(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+func warningText(w *Warning) string {
+	if w == nil {
+		return ""
+	}
+	return w.Text()
 }
 
 // SettleManual clears outstanding offline retries for entries a manual sync

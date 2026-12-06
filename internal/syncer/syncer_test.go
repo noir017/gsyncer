@@ -167,6 +167,9 @@ func TestSyncOneRsyncExit24Continues(t *testing.T) {
 	if !res.OK || res.Err != nil {
 		t.Fatalf("exit 24 should be non-fatal, res = %+v", res)
 	}
+	if res.Warning != nil {
+		t.Fatalf("exit 24 is routine on a live tree and must not warn: %+v", res.Warning)
+	}
 	if res.Files != 3 {
 		t.Fatalf("stats not parsed on warning path: %+v", res)
 	}

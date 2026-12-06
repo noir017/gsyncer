@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -79,14 +78,17 @@ func TestSelectEntries(t *testing.T) {
 	}
 }
 
-func TestSummaryLine(t *testing.T) {
-	res := []syncer.Result{
-		{Name: "a", OK: true},
-		{Name: "b", OK: false, Err: errors.New("x")},
+// A scheduled run's summary keeps the counts first and the （排程） tag right
+// after them; warning notes follow, then offline notes.
+func TestTickSummaryLineWithWarning(t *testing.T) {
+	rep := []syncer.TickResult{
+		{Event: syncer.TickRan, Result: syncer.Result{Name: "a", OK: true,
+			Warning: &syncer.Warning{Code: 23, Unreadable: 1, Paths: []string{"x.json"}}}},
+		{Event: syncer.TickRan, Result: syncer.Result{Name: "b", OK: false, Err: errors.New("x")}},
 	}
-	got := summaryLine(res, 3*time.Second)
-	if !strings.Contains(got, "成功 1") || !strings.Contains(got, "失败 1") ||
-		!strings.Contains(got, "3.0s") {
-		t.Fatalf("summary = %q", got)
+	got := tickSummaryLine(rep, 3*time.Second)
+	want := "成功 0 / 警告 1 / 失败 1 / 耗时 3.0s（排程） · a exit 23：1 个文件读不到（x.json）"
+	if got != want {
+		t.Fatalf("summary =\n%s\nwant\n%s", got, want)
 	}
 }

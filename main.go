@@ -39,7 +39,7 @@ func signalCtx() (context.Context, context.CancelFunc) {
 //	go build -ldflags "-X main.version=1.2.3"
 //
 // The literal here is the fallback for a plain `go build` (and for tests).
-var version = "0.3.0"
+var version = "0.4.0"
 
 func exeDir() string {
 	p, err := os.Executable()
@@ -200,7 +200,7 @@ func cmdSync(argv []string) int {
 		}
 	}
 
-	line := summaryLine(results, time.Since(start))
+	line := syncer.SummaryLine(results, time.Since(start))
 	rl.Infof("%s", line)
 	_ = logx.AppendSummary(logDir, start.Format("2006-01-02 15:04:05")+" "+line)
 	_ = logx.Cleanup(logDir, cfg.Log.KeepDays, cfg.Log.KeepCount, time.Now())
@@ -518,7 +518,7 @@ func cmdPrune(argv []string) int {
 		results = append(results, r)
 	}
 
-	line := summaryLine(results, time.Since(start))
+	line := syncer.SummaryLine(results, time.Since(start))
 	rl.Infof("%s", line)
 	_ = logx.AppendSummary(logDir, start.Format("2006-01-02 15:04:05")+" "+line)
 	_ = logx.Cleanup(logDir, cfg.Log.KeepDays, cfg.Log.KeepCount, time.Now())

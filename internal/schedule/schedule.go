@@ -50,6 +50,7 @@ func (s Spec) String() string { return s.expr }
 // Values recorded in State.LastResult.
 const (
 	ResultOK      = "ok"
+	ResultWarning = "warning" // synced, but the transfer left something behind
 	ResultFailed  = "failed"
 	ResultOffline = "offline"         // host unreachable; a retry is pending
 	ResultSkipped = "offline-skipped" // host unreachable; occurrence skipped
@@ -71,6 +72,8 @@ type State struct {
 	LastRun    time.Time `json:"last_run"`
 	LastResult string    `json:"last_result"`
 	LastError  string    `json:"last_error"`
+	// LastWarning describes what a ResultWarning run left behind.
+	LastWarning string `json:"last_warning,omitempty"`
 }
 
 // Due reports whether the entry should run at now. The comparison is "next run
@@ -113,15 +116,21 @@ func settle(st State, next time.Time) State {
 // AfterRun records a run that actually reached the host (whether the sync then
 // succeeded or failed) and moves on to the next scheduled occurrence. A failed
 // sync is not retried here: it has already alerted, and a host that answers but
-// cannot be backed up needs a human, not a loop.
-func AfterRun(st State, spec Spec, now time.Time, ok bool, errMsg string) State {
+// cannot be backed up needs a human, not a loop. A successful run with a
+// non-empty warning is recorded as ResultWarning.
+func AfterRun(st State, spec Spec, now time.Time, ok bool, errMsg, warning string) State {
 	st = settle(st, spec.Next(now))
 	st.LastRun = now
 	st.LastError = errMsg
-	if ok {
-		st.LastResult = ResultOK
-	} else {
+	st.LastWarning = ""
+	switch {
+	case !ok:
 		st.LastResult = ResultFailed
+	case warning != "":
+		st.LastResult = ResultWarning
+		st.LastWarning = warning
+	default:
+		st.LastResult = ResultOK
 	}
 	return st
 }
@@ -180,6 +189,7 @@ func AfterOffline(st State, spec Spec, now time.Time, p Policy, errMsg string) (
 	next := spec.Next(now)
 	st.LastRun = now
 	st.LastError = errMsg
+	st.LastWarning = ""
 
 	if !p.Retry {
 		st = settle(st, next)
@@ -233,5 +243,6 @@ func Resolve(st State, spec Spec, now time.Time) (State, bool) {
 	st.LastRun = now
 	st.LastResult = ResultOK
 	st.LastError = ""
+	st.LastWarning = ""
 	return st, true
 }

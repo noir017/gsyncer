@@ -53,26 +53,7 @@ func selectEntries(all []config.Sync, name, server string) []config.Sync {
 	return out
 }
 
-// summaryLine formats the one-line run summary.
-func summaryLine(results []syncer.Result, dur time.Duration) string {
-	ok, fail, skip := 0, 0, 0
-	for _, r := range results {
-		switch {
-		case r.OK:
-			ok++
-		case r.Skipped:
-			skip++
-		default:
-			fail++
-		}
-	}
-	if skip > 0 {
-		return fmt.Sprintf("成功 %d / 失败 %d / 跳过 %d / 耗时 %.1fs", ok, fail, skip, dur.Seconds())
-	}
-	return fmt.Sprintf("成功 %d / 失败 %d / 耗时 %.1fs", ok, fail, dur.Seconds())
-}
-
-// tickSummaryLine is summaryLine for a scheduled run, tagged as such and
+// tickSummaryLine is syncer.SummaryLine for a scheduled run, tagged as such and
 // followed by one note per entry that met an offline host, so summary.log says
 // why a backup did not happen, not just that one was skipped.
 func tickSummaryLine(rep []syncer.TickResult, dur time.Duration) string {
@@ -81,8 +62,9 @@ func tickSummaryLine(rep []syncer.TickResult, dur time.Duration) string {
 		plain[i] = r.Result
 	}
 	var b strings.Builder
-	b.WriteString(summaryLine(plain, dur))
+	b.WriteString(syncer.CountsLine(plain, dur))
 	b.WriteString("（排程）")
+	b.WriteString(syncer.WarningNotes(plain))
 	for _, r := range rep {
 		switch r.Event {
 		case syncer.TickOfflineRetry:

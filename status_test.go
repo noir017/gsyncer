@@ -4,8 +4,12 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"gsyncer/internal/config"
+	"gsyncer/internal/schedule"
 )
 
 func TestComputeStatusNoSnapshots(t *testing.T) {
@@ -58,5 +62,29 @@ func TestComputeStatusPicksNewest(t *testing.T) {
 	st := computeStatus("web", "hardlink", times, now, 26)
 	if st.Latest != "2026-07-01_030000" {
 		t.Fatalf("latest = %q", st.Latest)
+	}
+}
+
+// A scheduled run that warned shows up in status: in the NOTE column of the
+// table, and as last_warning in --json.
+func TestStatusShowsLastWarning(t *testing.T) {
+	now := time.Date(2026, 12, 6, 9, 0, 0, 0, time.Local)
+	store := schedule.Store{Dir: t.TempDir()}
+	warn := "exit 23：7 个文件读不到（auths/a.json…）"
+	if err := store.Save("oracle-apps", schedule.State{
+		Schedule: "5 3 * * *", NextRun: time.Date(2026, 12, 7, 3, 5, 0, 0, time.Local),
+		LastResult: schedule.ResultWarning, LastWarning: warn,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st := EntryStatus{Name: "oracle-apps"}
+	applySchedule(&st, config.Sync{Name: "oracle-apps", Schedule: "5 3 * * *"}, config.Defaults{}, store, now)
+	if st.LastWarning != warn {
+		t.Fatalf("last_warning = %q", st.LastWarning)
+	}
+	var b strings.Builder
+	writeStatusTable(&b, []EntryStatus{st})
+	if !strings.Contains(b.String(), "上次排程运行有警告："+warn) {
+		t.Fatalf("table lacks the warning:\n%s", b.String())
 	}
 }

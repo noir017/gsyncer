@@ -128,7 +128,7 @@ gsyncer tick --name laptop         # 只看 / 只跑某一个条目
 
 gsyncer list                       # 列出所有条目
 gsyncer snapshots --name web       # 列出某条目的所有快照时间戳
-gsyncer status                     # 各条目最近快照年龄/份数/后端、下次排程时间（监控用）
+gsyncer status                     # 各条目最近快照年龄/份数/后端、下次排程时间、上次排程的警告（监控用）
 gsyncer status --json              # 机器可读输出
 gsyncer status --stale-hours 26    # 任一条目超期返回退出码 3（0 关闭该行为）
 
@@ -147,6 +147,10 @@ gsyncer help                       # 显示帮助（也支持 -h / --help）
 
 - 通用标志：`--config <path>` 指定配置文件。
 - 退出码：任一条目失败返回非 0，方便脚本判断；`status --stale-hours` 超期返回 3。
+  rsync 部分文件没传成（exit 23）不算失败：照常建快照、退出码仍为 0，但该条目记为**警告**——
+  汇总行（`summary.log`）多出「警告 N」并写明读不到几个文件、是哪几个，`status` 的 NOTE 列
+  显示上次排程的警告，`[notify]` 按 `on_warning` 推送（默认开）。exit 24（传输途中源文件消失）
+  在活目录上是常态，不告警。
 - `restore`：需 `--name` 与 `--to`，并二选一 `--at <时间戳>` 或 `--latest`；不会覆盖
   `current/` 目录，目标已存在时须加 `--force`（先清空再 `cp -a`）。
 
@@ -208,7 +212,7 @@ cron 只负责每分钟调一次 `tick`，每个条目什么时候跑、主机�
   离线重试只记录"本期第一次不在线"与最终结果，中间的重试只更新状态文件。
 - 每个条目的排程状态存放在配置文件同目录的 `state/<条目名>.json`（不在 `local_path` 下，
   没到点的条目根本不会碰备份盘——对会休眠的 NAS 阵列盘很重要）。用 `gsyncer status`
-  查看下次运行时间、是否在离线重试中、是否逾期（逾期通常意味着 cron 没在调 `tick`）。
+  查看下次运行时间、是否在离线重试中、上次是否有警告、是否逾期（逾期通常意味着 cron 没在调 `tick`）。
 
 ---
 
@@ -244,8 +248,9 @@ cron 只负责每分钟调一次 `tick`，每个条目什么时候跑、主机�
   keep_days  = 30                # 运行日志保留天数（0 表示不按天清理）
   keep_count = 100               # 运行日志保留份数（0 表示不按份数清理）
 
-[notify]                         # 运行结束通知（默认全关，两个开关都为 false 时不发）
+[notify]                         # 运行结束通知（不配 webhook/command 就不发）
   on_failure = true              # 有条目失败时通知
+  on_warning = true              # 没有失败、但有条目部分文件没传成（rsync exit 23）时通知（默认开）
   on_success = false             # 全部成功时也通知
   webhook = "https://example.com/hook"                       # 收 JSON POST
   command = "echo \"$GSYNC_SUMMARY\" | mail -s gsyncer admin@x" # 走 sh -c
@@ -372,21 +377,27 @@ cron 只负责每分钟调一次 `tick`，每个条目什么时候跑、主机�
 | 字段 | 说明 |
 |------|------|
 | `on_failure` | 有条目失败时通知（默认 `false`） |
+| `on_warning` | 没有失败、但有条目带警告时通知（默认 `true`）：rsync exit 23，部分文件读不到；读不到的是目录时 rsync 还会整次跳过 `--delete` |
 | `on_success` | 全部成功时也通知（默认 `false`） |
 | `webhook` | 通知地址；收到 JSON POST（须 `http://` / `https://`） |
 | `command` | 通知命令，经 `sh -c` 执行 |
 
-通知命令可用环境变量：`GSYNC_STATUS`（`success`/`failure`）、`GSYNC_OK`、
-`GSYNC_FAILED`、`GSYNC_SKIPPED`、`GSYNC_SUMMARY`（一句话摘要）、`GSYNC_TEXT`（多行明细，见下）、
-`GSYNC_JSON`（完整 JSON）。
-webhook 的 JSON 含 `dry_run` 与每条目的 `host`/`ok`/`error`/`files`/`bytes`/`duration_sec`。
+一次运行的整体状态三选一：有条目失败为 `failure`，否则有条目带警告为 `warning`，否则为 `success`。
 
-`GSYNC_TEXT` 是给人看的纯文本：首行总结，其后每条目一行，失败的排最前，错误折成一行并截断到 300 字；
+通知命令可用环境变量：`GSYNC_STATUS`（`success`/`warning`/`failure`）、`GSYNC_OK`、`GSYNC_WARNED`、
+`GSYNC_FAILED`、`GSYNC_SKIPPED`、`GSYNC_SUMMARY`（一句话摘要）、`GSYNC_TEXT`（多行明细，见下）、
+`GSYNC_JSON`（完整 JSON）。成功、警告、失败、跳过四个计数互不重叠（带警告的条目不计入 `GSYNC_OK`）。
+webhook 的 JSON 含 `dry_run`、`warned` 与每条目的 `host`/`ok`/`error`/`warning`/`files`/`bytes`/`duration_sec`；
+`warning` 只在带警告的条目上出现：`code`（rsync 退出码）、`unreadable`（读不到的文件数）、
+`paths`（前几条路径）、`no_delete`（是否整次跳过了删除）。
+
+`GSYNC_TEXT` 是给人看的纯文本：首行总结，其后每条目一行，失败的排最前、警告其次，错误折成一行并截断到 300 字；
 手动 `sync --dry-run` 的标题带「（预演）」。可原样推给聊天机器人，不需要 jq：
 
 ```
-备份失败：成功 1 / 失败 1 / 耗时 1m30s
+备份失败：成功 1 / 警告 1 / 失败 1 / 耗时 1m30s
 ✗ db（h2）rsync: exit status 255: ssh: connect to host h2 port 22: Connection timed out
+⚠ app（h3）exit 23：7 个文件读不到（auths/a.json、auths/b.json、auths/c.json…）
 ✓ web（h1）传输 3 个文件 / 5.0 MB / 1m15s
 ```
 

@@ -82,7 +82,7 @@ func TestDueCatchesUpMissedOccurrenceOnce(t *testing.T) {
 	if !st.Due(late) {
 		t.Fatal("a missed occurrence must still fire late")
 	}
-	st = AfterRun(st, sp, late, true, "")
+	st = AfterRun(st, sp, late, true, "", "")
 	if st.Due(late.Add(time.Minute)) {
 		t.Fatal("the catch-up must happen exactly once")
 	}
@@ -94,12 +94,25 @@ func TestDueCatchesUpMissedOccurrenceOnce(t *testing.T) {
 func TestAfterRunRecordsResult(t *testing.T) {
 	sp := mustParse(t, "5 3 * * 2")
 	st := State{Schedule: "5 3 * * 2", NextRun: at("2026-09-29 03:05:00")}
-	st = AfterRun(st, sp, at("2026-09-29 03:05:02"), false, "rsync failed")
+	st = AfterRun(st, sp, at("2026-09-29 03:05:02"), false, "rsync failed", "")
 	if st.LastResult != ResultFailed || st.LastError != "rsync failed" {
 		t.Fatalf("failed run not recorded: %+v", st)
 	}
 	if !st.NextRun.Equal(at("2026-10-06 03:05:00")) {
 		t.Fatalf("a failed run waits for the next occurrence, got %v", st.NextRun)
+	}
+}
+
+func TestAfterRunRecordsWarning(t *testing.T) {
+	sp := mustParse(t, "5 3 * * *")
+	st := State{Schedule: "5 3 * * *", NextRun: at("2026-12-06 03:05:00")}
+	st = AfterRun(st, sp, at("2026-12-06 03:05:02"), true, "", "exit 23：7 个文件读不到")
+	if st.LastResult != ResultWarning || st.LastWarning != "exit 23：7 个文件读不到" {
+		t.Fatalf("warning not recorded: %+v", st)
+	}
+	st = AfterRun(st, sp, at("2026-12-07 03:05:02"), false, "rsync failed", "exit 23：x")
+	if st.LastResult != ResultFailed || st.LastWarning != "" {
+		t.Fatalf("a failed run is a failure, not a warning: %+v", st)
 	}
 }
 

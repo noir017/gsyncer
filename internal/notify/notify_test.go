@@ -59,6 +59,60 @@ func TestBuildSkippedOnlyIsSuccess(t *testing.T) {
 	}
 }
 
+func warnedResults() ([]syncer.Result, []config.Sync) {
+	results := []syncer.Result{
+		{Name: "web", OK: true, Files: 5, Bytes: 42, Duration: 2 * time.Second},
+		{Name: "oracle-apps", OK: true, Files: 9, Warning: &syncer.Warning{
+			Code: 23, Unreadable: 7, Paths: []string{"cliProxyAPI/auths/a.json"}}},
+	}
+	entries := []config.Sync{{Name: "web", Host: "h1"}, {Name: "oracle-apps", Host: "tp-oracle"}}
+	return results, entries
+}
+
+// A warned entry is counted apart from clean successes and turns the run's
+// status into "warning"; a failure still outranks it.
+func TestBuildWarningStatus(t *testing.T) {
+	results, entries := warnedResults()
+	p := Build(results, entries, time.Second)
+	if p.Status != StatusWarning || p.OK != 1 || p.Warned != 1 || p.Failed != 0 {
+		t.Fatalf("payload = %+v", p)
+	}
+	if p.Entries[0].Warning != nil || p.Entries[1].Warning == nil || !p.Entries[1].OK {
+		t.Fatalf("entries = %+v", p.Entries)
+	}
+	results = append(results, syncer.Result{Name: "db", Err: errString("rsync failed")})
+	if p := Build(results, append(entries, config.Sync{Name: "db"}), time.Second); p.Status != StatusFailure {
+		t.Fatalf("failure must outrank warning, status = %q", p.Status)
+	}
+}
+
+func TestTextWarning(t *testing.T) {
+	results, entries := warnedResults()
+	results = append(results, syncer.Result{Name: "db", Err: errString("rsync failed")})
+	entries = append(entries, config.Sync{Name: "db", Host: "h2"})
+	got := Text(Build(results, entries, 3*time.Second))
+	want := "备份失败：成功 1 / 警告 1 / 失败 1 / 耗时 3s\n" +
+		"✗ db（h2）rsync failed\n" +
+		"⚠ oracle-apps（tp-oracle）exit 23：7 个文件读不到（cliProxyAPI/auths/a.json…）\n" +
+		"✓ web（h1）传输 5 个文件 / 42 B / 2s"
+	if got != want {
+		t.Fatalf("Text =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// on_warning defaults to on: an unset key sends, an explicit false does not,
+// and on_success alone does not cover warnings.
+func TestShouldSendWarning(t *testing.T) {
+	warn := Payload{Status: StatusWarning}
+	off := false
+	if !ShouldSend(config.NotifyConfig{OnFailure: true}, warn) {
+		t.Fatal("warning with on_warning unset should send")
+	}
+	if ShouldSend(config.NotifyConfig{OnFailure: true, OnSuccess: true, OnWarning: &off}, warn) {
+		t.Fatal("on_warning = false must not send")
+	}
+}
+
 func TestShouldSendGating(t *testing.T) {
 	fail := Payload{Status: "failure"}
 	ok := Payload{Status: "success"}
@@ -118,7 +172,7 @@ func TestSendWebhookErrorsOnBadStatus(t *testing.T) {
 
 func TestSendCommandRunsWithEnv(t *testing.T) {
 	fr := &execx.FakeRunner{}
-	p := Payload{Status: "failure", OK: 1, Failed: 2, Skipped: 0, DurationSec: 3.4}
+	p := Payload{Status: "failure", OK: 1, Warned: 1, Failed: 2, Skipped: 0, DurationSec: 3.4}
 	cfg := config.NotifyConfig{OnFailure: true, Command: "mail admin"}
 	if err := Send(context.Background(), cfg, p, nil, fr); err != nil {
 		t.Fatalf("send: %v", err)
@@ -131,7 +185,7 @@ func TestSendCommandRunsWithEnv(t *testing.T) {
 		t.Fatalf("bad command invocation: %+v", c)
 	}
 	env := strings.Join(c.Env, "\n")
-	for _, want := range []string{"GSYNC_STATUS=failure", "GSYNC_FAILED=2", "GSYNC_TEXT=备份失败", "GSYNC_JSON="} {
+	for _, want := range []string{"GSYNC_STATUS=failure", "GSYNC_WARNED=1", "GSYNC_FAILED=2", "GSYNC_TEXT=备份失败", "GSYNC_JSON="} {
 		if !strings.Contains(env, want) {
 			t.Fatalf("env missing %q in %v", want, c.Env)
 		}

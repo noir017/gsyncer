@@ -167,13 +167,6 @@ func TestRunResizesViewport(t *testing.T) {
 	}
 }
 
-func TestSummarize(t *testing.T) {
-	got := summarize([]syncer.Result{{OK: true}, {OK: false}}, 3400*time.Millisecond)
-	if got != "成功 1 / 失败 1 / 耗时 3.4s" {
-		t.Fatalf("got %q", got)
-	}
-}
-
 func TestRunTickReArmsWhileRunningStopsWhenDone(t *testing.T) {
 	m := newTestRun()
 	m.running = true

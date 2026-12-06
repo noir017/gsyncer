@@ -33,6 +33,7 @@ type EntryStatus struct {
 	NextRun         string `json:"next_run,omitempty"`         // syncer.HumanTime, local time
 	OfflineAttempts int    `json:"offline_attempts,omitempty"` // >0 while an offline retry is pending
 	LastResult      string `json:"last_result,omitempty"`      // schedule.Result* of the last scheduled attempt
+	LastWarning     string `json:"last_warning,omitempty"`     // what a "warning" last result left behind
 	Overdue         bool   `json:"overdue,omitempty"`          // next run long past: tick not running, or a run in progress
 }
 
@@ -110,6 +111,8 @@ func statusNote(s EntryStatus) string {
 		notes = append(notes, fmt.Sprintf("离线重试中（已尝试 %d 次）", s.OfflineAttempts))
 	}
 	switch s.LastResult {
+	case schedule.ResultWarning:
+		notes = append(notes, "上次排程运行有警告："+s.LastWarning)
 	case schedule.ResultFailed:
 		notes = append(notes, "上次排程运行失败")
 	case schedule.ResultGaveUp:
@@ -150,5 +153,6 @@ func applySchedule(st *EntryStatus, s config.Sync, d config.Defaults, store sche
 	st.NextRun = ss.NextRun.Format(syncer.HumanTime)
 	st.OfflineAttempts = ss.Attempts
 	st.LastResult = ss.LastResult
+	st.LastWarning = ss.LastWarning
 	st.Overdue = now.Sub(ss.NextRun) > overdueGrace
 }

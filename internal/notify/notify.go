@@ -24,23 +24,34 @@ import (
 	"gsyncer/internal/syncer"
 )
 
+// Values of Payload.Status (and GSYNC_STATUS).
+const (
+	StatusSuccess = "success"
+	StatusWarning = "warning" // nothing failed, but some entry completed with a warning
+	StatusFailure = "failure"
+)
+
 // EntryResult is the per-entry portion of a notification payload.
 type EntryResult struct {
-	Name        string  `json:"name"`
-	Host        string  `json:"host"`
-	OK          bool    `json:"ok"`
-	Skipped     bool    `json:"skipped"`
-	Error       string  `json:"error,omitempty"`
-	Files       int64   `json:"files"`
-	Bytes       int64   `json:"bytes"`
-	DurationSec float64 `json:"duration_sec"`
+	Name        string          `json:"name"`
+	Host        string          `json:"host"`
+	OK          bool            `json:"ok"`
+	Skipped     bool            `json:"skipped"`
+	Error       string          `json:"error,omitempty"`
+	Warning     *syncer.Warning `json:"warning,omitempty"` // set only on an OK entry
+	Files       int64           `json:"files"`
+	Bytes       int64           `json:"bytes"`
+	DurationSec float64         `json:"duration_sec"`
 }
 
 // Payload is the JSON body posted to a webhook and serialized into GSYNC_JSON.
+// OK, Warned, Failed and Skipped partition the entries: a warned entry is not
+// also counted in OK.
 type Payload struct {
-	Status      string        `json:"status"` // "success" or "failure"
+	Status      string        `json:"status"` // StatusSuccess, StatusWarning or StatusFailure
 	DryRun      bool          `json:"dry_run"`
 	OK          int           `json:"ok"`
+	Warned      int           `json:"warned"`
 	Failed      int           `json:"failed"`
 	Skipped     int           `json:"skipped"`
 	DurationSec float64       `json:"duration_sec"`
@@ -69,6 +80,9 @@ func Build(results []syncer.Result, entries []config.Sync, dur time.Duration) Pa
 			er.Error = r.Err.Error()
 		}
 		switch {
+		case r.Warned():
+			er.Warning = r.Warning
+			p.Warned++
 		case r.OK:
 			p.OK++
 		case r.Skipped:
@@ -79,10 +93,13 @@ func Build(results []syncer.Result, entries []config.Sync, dur time.Duration) Pa
 		p.Entries = append(p.Entries, er)
 	}
 	// A skipped-only run (e.g. another sync held the lock) is not a failure.
-	if p.Failed > 0 {
-		p.Status = "failure"
-	} else {
-		p.Status = "success"
+	switch {
+	case p.Failed > 0:
+		p.Status = StatusFailure
+	case p.Warned > 0:
+		p.Status = StatusWarning
+	default:
+		p.Status = StatusSuccess
 	}
 	return p
 }
@@ -92,19 +109,26 @@ func Build(results []syncer.Result, entries []config.Sync, dur time.Duration) Pa
 const maxErrRunes = 300
 
 // Text renders the payload for a human (exported to commands as GSYNC_TEXT):
-// a headline, then one line per entry — failures first, so the entry that needs
-// attention is not buried in a long weekly batch. It is plain text with no
-// markup, ready to pipe into a chat push or a mail body as-is.
+// a headline, then one line per entry — failures first, then warnings, so the
+// entry that needs attention is not buried in a long batch. It is plain text
+// with no markup, ready to pipe into a chat push or a mail body as-is.
 func Text(p Payload) string {
 	var b strings.Builder
 	head := "备份成功"
-	if p.Status == "failure" {
+	switch p.Status {
+	case StatusFailure:
 		head = "备份失败"
+	case StatusWarning:
+		head = "备份警告"
 	}
 	if p.DryRun {
 		head += "（预演）"
 	}
-	fmt.Fprintf(&b, "%s：成功 %d / 失败 %d", head, p.OK, p.Failed)
+	fmt.Fprintf(&b, "%s：成功 %d", head, p.OK)
+	if p.Warned > 0 {
+		fmt.Fprintf(&b, " / 警告 %d", p.Warned)
+	}
+	fmt.Fprintf(&b, " / 失败 %d", p.Failed)
 	if p.Skipped > 0 {
 		fmt.Fprintf(&b, " / 跳过 %d", p.Skipped)
 	}
@@ -112,6 +136,11 @@ func Text(p Payload) string {
 	for _, e := range p.Entries {
 		if !e.OK && !e.Skipped {
 			fmt.Fprintf(&b, "\n✗ %s（%s）%s", e.Name, e.Host, oneLine(e.Error, maxErrRunes))
+		}
+	}
+	for _, e := range p.Entries {
+		if e.Warning != nil {
+			fmt.Fprintf(&b, "\n⚠ %s（%s）%s", e.Name, e.Host, oneLine(e.Warning.Text(), maxErrRunes))
 		}
 	}
 	for _, e := range p.Entries {
@@ -123,7 +152,7 @@ func Text(p Payload) string {
 		}
 	}
 	for _, e := range p.Entries {
-		if e.OK {
+		if e.OK && e.Warning == nil {
 			fmt.Fprintf(&b, "\n✓ %s（%s）传输 %d 个文件 / %s / %s",
 				e.Name, e.Host, e.Files, humanSize(e.Bytes), humanDuration(e.DurationSec))
 		}
@@ -167,8 +196,11 @@ func humanDuration(sec float64) string {
 // ShouldSend reports whether the configured switches call for a notification
 // given the run's outcome.
 func ShouldSend(cfg config.NotifyConfig, p Payload) bool {
-	if p.Status == "failure" {
+	switch p.Status {
+	case StatusFailure:
 		return cfg.OnFailure
+	case StatusWarning:
+		return cfg.EffectiveOnWarning()
 	}
 	return cfg.OnSuccess
 }
@@ -237,10 +269,11 @@ func runCommand(ctx context.Context, command string, p Payload, body []byte, run
 	env := []string{
 		"GSYNC_STATUS=" + p.Status,
 		"GSYNC_OK=" + strconv.Itoa(p.OK),
+		"GSYNC_WARNED=" + strconv.Itoa(p.Warned),
 		"GSYNC_FAILED=" + strconv.Itoa(p.Failed),
 		"GSYNC_SKIPPED=" + strconv.Itoa(p.Skipped),
-		"GSYNC_SUMMARY=" + fmt.Sprintf("gsyncer %s: ok %d, failed %d, skipped %d, %.1fs",
-			p.Status, p.OK, p.Failed, p.Skipped, p.DurationSec),
+		"GSYNC_SUMMARY=" + fmt.Sprintf("gsyncer %s: ok %d, warned %d, failed %d, skipped %d, %.1fs",
+			p.Status, p.OK, p.Warned, p.Failed, p.Skipped, p.DurationSec),
 		"GSYNC_TEXT=" + Text(p),
 		"GSYNC_JSON=" + string(body),
 	}

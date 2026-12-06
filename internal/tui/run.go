@@ -28,24 +28,6 @@ type teeLogger struct{ a, b syncer.Logger }
 func (t teeLogger) Infof(f string, x ...any)  { t.a.Infof(f, x...); t.b.Infof(f, x...) }
 func (t teeLogger) Errorf(f string, x ...any) { t.a.Errorf(f, x...); t.b.Errorf(f, x...) }
 
-func summarize(results []syncer.Result, dur time.Duration) string {
-	ok, fail, skip := 0, 0, 0
-	for _, r := range results {
-		switch {
-		case r.OK:
-			ok++
-		case r.Skipped:
-			skip++
-		default:
-			fail++
-		}
-	}
-	if skip > 0 {
-		return fmt.Sprintf("成功 %d / 失败 %d / 跳过 %d / 耗时 %.1fs", ok, fail, skip, dur.Seconds())
-	}
-	return fmt.Sprintf("成功 %d / 失败 %d / 耗时 %.1fs", ok, fail, dur.Seconds())
-}
-
 // waitForMsg blocks on the channel inside a tea.Cmd (the classic listen pattern).
 func waitForMsg(ch <-chan tea.Msg) tea.Cmd {
 	return func() tea.Msg { return <-ch }
@@ -125,7 +107,7 @@ func (m *runModel) start(entries []config.Sync, dryRun bool) tea.Cmd {
 			}
 		}
 		dur := m.now().Sub(start)
-		line := summarize(results, dur)
+		line := syncer.SummaryLine(results, dur)
 		if rl != nil {
 			rl.Infof("%s", line)
 			_ = logx.AppendSummary(m.logDir, start.Format("2006-01-02 15:04:05")+" "+line)
@@ -185,9 +167,9 @@ func (m runModel) Update(msg tea.Msg) (runModel, tea.Cmd) {
 		m.running = false
 		m.cancelling = false
 		m.results = msg.results
-		summary := "✔ " + summarize(msg.results, msg.dur)
+		summary := "✔ " + syncer.SummaryLine(msg.results, msg.dur)
 		if msg.cancelled {
-			summary = "⚠ 已取消 — " + summarize(msg.results, msg.dur)
+			summary = "⚠ 已取消 — " + syncer.SummaryLine(msg.results, msg.dur)
 		}
 		m.lines = append(m.lines, summary)
 		m.refreshContent()

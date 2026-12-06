@@ -106,6 +106,9 @@ type Result struct {
 	Mode     string
 	Pruned   int
 	Duration time.Duration // wall-clock time spent on this entry
+	// Warning is set when the entry completed but rsync could not transfer
+	// everything (exit 23); nil for a clean run. It never makes OK false.
+	Warning *Warning
 }
 
 // rsyncPartialWarning reports whether an rsync exit code represents a
@@ -215,8 +218,10 @@ func SyncOne(ctx context.Context, s config.Sync, d config.Defaults, deps Deps, d
 		if rsyncPartialWarning(out.Code) {
 			// 23/24 mean the transfer mostly succeeded (some files failed or
 			// vanished mid-copy — routine on a live source). Treat as a warning
-			// and still snapshot, rather than skipping the backup entirely.
+			// and still snapshot, rather than skipping the backup entirely; 23
+			// is also surfaced in the result so it is not silently lost.
 			deps.Log.Errorf("[%s] rsync completed with warnings (exit %d), continuing: %s", s.Name, out.Code, out.Stderr)
+			res.Warning = transferWarning(out.Code, out.Stderr, s.RemotePath)
 		} else {
 			if remoteRsyncMissing(out) {
 				deps.Log.Errorf("[%s] remote rsync missing on %s: %s", s.Name, s.Host, installHint())

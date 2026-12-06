@@ -86,6 +86,32 @@ recent = 14
 	}
 }
 
+// on_warning is on unless explicitly turned off.
+func TestNotifyOnWarningDefaultsOn(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct {
+		table string
+		want  bool
+	}{
+		{"", true},
+		{"[notify]\non_failure = true\n", true},
+		{"[notify]\non_warning = false\n", false},
+		{"[notify]\non_warning = true\n", true},
+	} {
+		path := filepath.Join(dir, "config.toml")
+		if err := os.WriteFile(path, []byte(c.table), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatalf("load %q: %v", c.table, err)
+		}
+		if got := cfg.Notify.EffectiveOnWarning(); got != c.want {
+			t.Errorf("%q: EffectiveOnWarning = %v, want %v", c.table, got, c.want)
+		}
+	}
+}
+
 func TestValidateRejectsDuplicateName(t *testing.T) {
 	key := writeKey(t)
 	c := &Config{Sync: []Sync{
