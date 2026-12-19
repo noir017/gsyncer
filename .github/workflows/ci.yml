@@ -24,8 +24,8 @@ jobs:
       - name: 安装 Go
         uses: actions/setup-go@v5
         with:
-          # 从 go.mod 读取版本，避免这里和 go.mod 各说各话。
-          go-version-file: go.mod
+          # 跟最新稳定版：go.mod 的 go 行只是最低要求，按它装会装成已停止维护的旧版。
+          go-version: stable
           cache: true
 
       - name: 检查格式 (gofmt)
