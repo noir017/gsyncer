@@ -39,7 +39,7 @@ func signalCtx() (context.Context, context.CancelFunc) {
 //	go build -ldflags "-X main.version=1.2.3"
 //
 // The literal here is the fallback for a plain `go build` (and for tests).
-var version = "0.4.0"
+var version = "0.4.1"
 
 func exeDir() string {
 	p, err := os.Executable()
