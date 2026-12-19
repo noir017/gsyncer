@@ -20,7 +20,7 @@ sha256sum -c --ignore-missing SHA256SUMS      # 校验完整性
 chmod +x gsyncer-v0.1.0-linux-amd64 && mv gsyncer-v0.1.0-linux-amd64 gsyncer
 ```
 
-也可以自己编译（需要 Go 1.22+）：
+也可以自己编译（需要 Go 1.26+）：
 
 ```bash
 ./build.sh          # 产出 dist/gsyncer（linux/amd64 静态单文件）

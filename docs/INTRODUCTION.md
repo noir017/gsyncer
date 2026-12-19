@@ -34,7 +34,7 @@
 
 ## 技术栈
 
-Go 1.22 · [Bubble Tea](https://github.com/charmbracelet/bubbletea) TUI 框架 · TOML 配置 · `ssh` / `rsync`。
+Go 1.26 · [Bubble Tea](https://github.com/charmbracelet/bubbletea) TUI 框架 · TOML 配置 · `ssh` / `rsync`。
 
 ## 许可证
 
@@ -80,7 +80,7 @@ Prerequisites: `ssh` and `rsync` on the local machine, `rsync` on the remote hos
 
 ## Tech Stack
 
-Go 1.22 · [Bubble Tea](https://github.com/charmbracelet/bubbletea) TUI framework · TOML config · `ssh` / `rsync`.
+Go 1.26 · [Bubble Tea](https://github.com/charmbracelet/bubbletea) TUI framework · TOML config · `ssh` / `rsync`.
 
 ## License
 
