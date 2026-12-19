@@ -31,13 +31,13 @@ jobs:
       contents: write
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # workflow_dispatch 时 GITHUB_REF 指向分支，需显式检出目标标签。
           ref: ${{ inputs.tag || github.ref }}
 
       - name: 安装 Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: true

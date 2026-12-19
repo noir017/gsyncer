@@ -19,10 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 安装 Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           # 跟最新稳定版：go.mod 的 go 行只是最低要求，按它装会装成已停止维护的旧版。
           go-version: stable
@@ -54,7 +54,7 @@ jobs:
 
       # 方便从任意提交上取一份可运行的二进制，不必等打标签发版。
       - name: 上传构建产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gsyncer-linux-amd64-${{ github.sha }}
           path: dist/gsyncer
