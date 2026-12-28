@@ -99,7 +99,7 @@ name=web host=example.com user=deploy remote=/srv/www local=/data/web
   联动，避免拼出「镜像 + 删远端源」这个会毁掉备份的组合；
 - 「排程」填 cron 表达式（留空继承默认），「不在线」一栏用 `空格` 在 force / retry / skip
   之间切换，「重试间隔」填 `30m`、`24h` 这类时长；
-- 表单里没有的设置（`compress`、`bwlimit`、钩子、`offline_retry_limit` 等）编辑保存后原样保留；
+- 表单里没有的设置（`rsync_path`、`compress`、`bwlimit`、钩子、`offline_retry_limit` 等）编辑保存后原样保留；
 - `ctrl+s` 保存；`esc` 取消（有未保存改动会先提示）。
 
 ### 快照浏览
@@ -153,6 +153,8 @@ gsyncer help                       # 显示帮助（也支持 -h / --help）
   在活目录上是常态，不告警。
 - `restore`：需 `--name` 与 `--to`，并二选一 `--at <时间戳>` 或 `--latest`；不会覆盖
   `current/` 目录，目标已存在时须加 `--force`（先清空再 `cp -a`）。
+- 快照保留权限位和数字 uid/gid，推回源机反向跑一次 rsync 即可（先停掉在用这些文件的服务）：
+  `rsync -a --numeric-ids --rsync-path="sudo -n rsync" <快照>/app/ user@host:/srv/app/`。
 
 定时同步有两种接法：
 
@@ -267,6 +269,7 @@ cron 只负责每分钟调一次 `tick`，每个条目什么时候跑、主机�
   strict_host_key = false        # false=accept-new，true=严格校验 host key
   compress    = true             # 可选：覆盖 defaults.compress（该条目启用 -z）
   bwlimit     = 2048             # 可选：覆盖 defaults.bwlimit
+  rsync_path  = "sudo -n rsync"  # 可选：远端以 root 读取（需免密 sudo）
   pre_sync    = ""               # 可选：覆盖 defaults.pre_sync
   post_sync   = ""               # 可选：覆盖 defaults.post_sync
   [sync.retention]               # 可选：覆盖该条目的保留策略（留空字段回退到 defaults）
@@ -301,6 +304,7 @@ cron 只负责每分钟调一次 `tick`，每个条目什么时候跑、主机�
 | `identity` | | ssh 私钥；填写时该文件必须存在 |
 | `ignore` | | gitignore 风格忽略规则，每行一条 |
 | `strict_host_key` | | `true` 严格校验，`false` 自动接受新主机（默认） |
+| `rsync_path` | | 远端执行的 rsync 命令（`--rsync-path`），默认 `rsync`。源端有登录用户读不到的文件时填 `"sudo -n rsync"`，该用户需能免密 sudo。只作用于 rsync 本身，`remove_source_files` 的空目录清理仍以登录用户执行 |
 | `compress` | | 覆盖 `defaults.compress`：`true` 启用 rsync 压缩 `-z`，`false` 关闭 |
 | `bwlimit` | | rsync 限速 KB/s（0 = 不限速）；覆盖 `defaults.bwlimit` |
 | `pre_sync` | | rsync 前执行的命令；失败则跳过该条目（覆盖 `defaults.pre_sync`） |

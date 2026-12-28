@@ -23,7 +23,7 @@ func scheduledFormCfg(t *testing.T) *config.Config {
 			RemotePath: "/mnt/c/liqin/record",
 			LocalPath:  filepath.Join(t.TempDir(), "record"),
 			// Settings the form has no control for.
-			Compress: boolPtr(true), Bwlimit: 512,
+			Compress: boolPtr(true), Bwlimit: 512, RsyncPath: "sudo -n rsync",
 			PreSync: "echo pre", PostSync: "echo post",
 			OfflineRetryLimit: &limit,
 			// Settings it does control.
@@ -51,7 +51,7 @@ func TestFormEditPreservesFieldsWithoutControls(t *testing.T) {
 	if s.Host != "tp-pacvue2" {
 		t.Fatalf("the edit itself was lost: %q", s.Host)
 	}
-	if s.Compress == nil || !*s.Compress || s.Bwlimit != 512 || s.PreSync != "echo pre" || s.PostSync != "echo post" {
+	if s.Compress == nil || !*s.Compress || s.Bwlimit != 512 || s.RsyncPath != "sudo -n rsync" || s.PreSync != "echo pre" || s.PostSync != "echo post" {
 		t.Fatalf("fields without form controls were dropped: %+v", s)
 	}
 	if s.OfflineRetryLimit == nil || *s.OfflineRetryLimit != 3 {

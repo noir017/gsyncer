@@ -179,6 +179,11 @@ func buildRsyncArgs(s config.Sync, port int, currentPath string, knownHosts stri
 		args = append(args, "--filter", f)
 	}
 	args = append(args, "-e", sshOptArg(s.Identity, port, s.StrictHostKey, knownHosts))
+	// The remote command is the operator's own config, run by the remote shell as
+	// written: "sudo -n rsync" is the point, so it is passed through unquoted.
+	if s.RsyncPath != "" {
+		args = append(args, "--rsync-path="+s.RsyncPath)
+	}
 	src := fmt.Sprintf("%s@%s:%s", s.User, s.Host, ensureTrailingSlash(s.RemotePath))
 	args = append(args, src, ensureTrailingSlash(currentPath))
 	return args

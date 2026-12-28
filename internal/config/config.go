@@ -99,6 +99,7 @@ const StarterTemplate = `# gsyncer 配置文件
 #   identity    = "~/.ssh/id_ed25519"
 #   remote_path = "/srv/www"
 #   local_path  = "/data/backups/web"   # 必须是绝对路径
+#   rsync_path  = "sudo -n rsync"       # 可选：远端用 sudo 读取，备份登录用户读不到的文件（需免密 sudo）
 #   strict_host_key = false
 #   ignore      = ["node_modules/", "__pycache__/", "*.log"]
 #
@@ -230,6 +231,7 @@ type Sync struct {
 	User          string             `toml:"user"`
 	Identity      string             `toml:"identity"`
 	RemotePath    string             `toml:"remote_path"`
+	RsyncPath     string             `toml:"rsync_path"` // remote rsync command (--rsync-path), e.g. "sudo -n rsync"; "" = rsync
 	LocalPath     string             `toml:"local_path"`
 	Ignore        []string           `toml:"ignore"`
 	StrictHostKey bool               `toml:"strict_host_key"`
@@ -396,6 +398,9 @@ func (c *Config) Validate() error {
 		}
 		if hasCtrlOrNUL(s.RemotePath) {
 			return fmt.Errorf("sync %q: remote_path contains a NUL or control character", s.Name)
+		}
+		if hasCtrlOrNUL(s.RsyncPath) {
+			return fmt.Errorf("sync %q: rsync_path contains a NUL or control character", s.Name)
 		}
 		if hasCtrlOrNUL(s.LocalPath) {
 			return fmt.Errorf("sync %q: local_path contains a NUL or control character", s.Name)

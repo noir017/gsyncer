@@ -178,6 +178,20 @@ func TestBuildRsyncArgsBwlimit(t *testing.T) {
 	}
 }
 
+func TestBuildRsyncArgsRsyncPath(t *testing.T) {
+	s := config.Sync{User: "u", Host: "h", RemotePath: "/r", RsyncPath: "sudo -n rsync"}
+	args := buildRsyncArgs(s, 22, "/local/current", "", rsyncOpts{})
+	if !contains(args, "--rsync-path=sudo -n rsync") {
+		t.Fatalf("rsync_path must become one --rsync-path argument, got %q", args)
+	}
+	s.RsyncPath = ""
+	for _, a := range buildRsyncArgs(s, 22, "/local/current", "", rsyncOpts{}) {
+		if strings.HasPrefix(a, "--rsync-path") {
+			t.Fatalf("unset rsync_path must not add %q", a)
+		}
+	}
+}
+
 func TestEffectiveBwlimit(t *testing.T) {
 	d := config.Defaults{Bwlimit: 100}
 	if got := (config.Sync{}).EffectiveBwlimit(d); got != 100 {
