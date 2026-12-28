@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"gsyncer/internal/execx"
 )
 
 // Warning describes an entry whose sync completed and was snapshotted, but
@@ -38,20 +40,21 @@ var unreadableRe = regexp.MustCompile(
 // nil when the exit code is not worth one. Only exit 23 (some files could not
 // be transferred) is: exit 24 (files vanished mid-transfer) is routine on a
 // live source tree and would alert on every run.
-func transferWarning(code int, stderr, remotePath string) *Warning {
-	if code != 23 {
+//
+// Both streams matter: per-path errors arrive on stderr, but rsync prints the
+// "skipping file deletion" notice on stdout, sometimes glued to the end of a
+// progress line.
+func transferWarning(out execx.Result, remotePath string) *Warning {
+	if out.Code != 23 {
 		return nil
 	}
-	w := &Warning{Code: code}
+	w := &Warning{Code: out.Code}
+	const skipNotice = "skipping file deletion"
+	w.NoDelete = strings.Contains(out.Stdout, skipNotice) || strings.Contains(out.Stderr, skipNotice)
 	root := strings.TrimSuffix(remotePath, "/") + "/"
 	seen := make(map[string]bool)
-	for _, line := range strings.Split(stderr, "\n") {
-		line = strings.TrimSpace(line)
-		if strings.Contains(line, "skipping file deletion") {
-			w.NoDelete = true
-			continue
-		}
-		m := unreadableRe.FindStringSubmatch(line)
+	for _, line := range strings.Split(out.Stderr, "\n") {
+		m := unreadableRe.FindStringSubmatch(strings.TrimSpace(line))
 		if m == nil {
 			continue
 		}

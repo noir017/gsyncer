@@ -221,7 +221,7 @@ func SyncOne(ctx context.Context, s config.Sync, d config.Defaults, deps Deps, d
 			// and still snapshot, rather than skipping the backup entirely; 23
 			// is also surfaced in the result so it is not silently lost.
 			deps.Log.Errorf("[%s] rsync completed with warnings (exit %d), continuing: %s", s.Name, out.Code, out.Stderr)
-			res.Warning = transferWarning(out.Code, out.Stderr, s.RemotePath)
+			res.Warning = transferWarning(out, s.RemotePath)
 		} else {
 			if remoteRsyncMissing(out) {
 				deps.Log.Errorf("[%s] remote rsync missing on %s: %s", s.Name, s.Host, installHint())

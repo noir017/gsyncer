@@ -20,14 +20,19 @@ import (
 // stderr23 is rsync 3.x's stderr for an exit-23 run with an unreadable
 // directory and unreadable files (format captured from a real run).
 const stderr23 = `rsync: [sender] opendir "/home/u/apps/locked" failed: Permission denied (13)
-IO error encountered -- skipping file deletion
 rsync: [sender] send_files failed to open "/home/u/apps/auths/a.json": Permission denied (13)
 rsync: [sender] send_files failed to open "/home/u/apps/auths/b.json": Permission denied (13)
 rsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1394) [sender=3.5.0]
 `
 
+// stdout23 is the same run's stdout: the skip notice lands here, not on stderr,
+// and can be glued to a progress line.
+const stdout23 = `     33,958,730   6%    4.80MB/s    0:00:06 (xfr#420, ir-chk=1014/3363)IO error encountered -- skipping file deletion
+Number of regular files transferred: 420
+`
+
 func TestTransferWarningParsesExit23(t *testing.T) {
-	w := transferWarning(23, stderr23, "/home/u/apps")
+	w := transferWarning(execx.Result{Code: 23, Stdout: stdout23, Stderr: stderr23}, "/home/u/apps")
 	want := &Warning{Code: 23, Unreadable: 3, NoDelete: true,
 		Paths: []string{"locked/", "auths/a.json", "auths/b.json"}}
 	if !reflect.DeepEqual(w, want) {
@@ -37,7 +42,7 @@ func TestTransferWarningParsesExit23(t *testing.T) {
 
 // Exit 24 (files vanished mid-transfer) is routine on a live tree: no warning.
 func TestTransferWarningIgnoresExit24(t *testing.T) {
-	if w := transferWarning(24, `file has vanished: "/home/u/apps/x.tmp"`, "/home/u/apps"); w != nil {
+	if w := transferWarning(execx.Result{Code: 24, Stderr: `file has vanished: "/home/u/apps/x.tmp"`}, "/home/u/apps"); w != nil {
 		t.Fatalf("exit 24 must not warn, got %+v", w)
 	}
 }
@@ -51,7 +56,7 @@ rsync: readlink_stat("/r/b") failed: Permission denied (13)
 rsync: read errors mapping "/r/c": Input/output error (5)
 rsync: link_stat "/elsewhere/d" failed: No such file or directory (2)
 rsync: [receiver] mkstemp "/dst/.e.XXXX" failed: Permission denied (13)`
-	w := transferWarning(23, stderr, "/r/")
+	w := transferWarning(execx.Result{Code: 23, Stderr: stderr}, "/r/")
 	if w.Unreadable != 4 || w.NoDelete {
 		t.Fatalf("got %+v, want 4 unreadable, deletion not skipped", w)
 	}
@@ -104,7 +109,7 @@ func exit23Runner() *execx.FakeRunner {
 			return execx.Result{Stdout: "rsync version 3"}, nil
 		case name == "rsync":
 			return execx.Result{
-				Stdout: "Number of regular files transferred: 3\n",
+				Stdout: stdout23,
 				Stderr: stderr23,
 				Code:   23,
 			}, errors.New("exit status 23")
